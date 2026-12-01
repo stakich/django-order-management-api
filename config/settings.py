@@ -13,12 +13,18 @@ STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET")
 STRIPE_SUCCESS_URL = os.environ["STRIPE_SUCCESS_URL"]
 STRIPE_CANCEL_URL = os.environ["STRIPE_CANCEL_URL"]
+STRIPE_CHECKOUT_KEY_PREFIX = os.getenv("STRIPE_CHECKOUT_KEY_PREFIX", "checkout-payment")
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 ORDER_EXPIRATION_MINUTES = 30
 
 ALLOWED_HOSTS = [
     host.strip() for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if host.strip()
 ]
+
+if os.getenv("DJANGO_TRUST_HTTPS_PROXY", "False").lower() == "true":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 # Application definition
 
@@ -124,6 +130,8 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "CHECK_REVOKE_TOKEN": True,
+    "TOKEN_REFRESH_SERIALIZER": "accounts.serializers.SessionTokenRefreshSerializer",
 }
 
 
@@ -151,8 +159,25 @@ MEDIA_ROOT = BASE_DIR / "media"
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
-    },
-}
+smtp_host = os.getenv("DJANGO_SMTP_HOST")
+
+if smtp_host:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": smtp_host,
+                "port": int(os.getenv("DJANGO_SMTP_PORT", "587")),
+                "username": os.getenv("DJANGO_SMTP_USERNAME", ""),
+                "password": os.getenv("DJANGO_SMTP_PASSWORD", ""),
+                "use_tls": True,
+                "timeout": 10,
+            },
+        },
+    }
+else:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        },
+    }
