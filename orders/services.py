@@ -11,15 +11,17 @@ from products.models import Product
 
 
 class OrderService:
+
     @staticmethod
     def _restore_stock(order):
         quantities = {}
-
-        for item in order.items.all():
-            quantities[item.product_id] = quantities.get(item.product_id, 0) + item.quantity
+        for product_id, quantity in order.items.values_list("product_id", "quantity"):
+            quantities[product_id] = quantities.get(product_id, 0) + quantity
 
         products = list(
-            Product.objects.select_for_update().filter(id__in=quantities).order_by("id")
+            Product.objects.select_for_update()
+            .filter(id__in=quantities)
+            .order_by("id")
         )
 
         if len(products) != len(quantities):
@@ -27,7 +29,8 @@ class OrderService:
 
         for product in products:
             product.stock += quantities[product.id]
-            product.save(update_fields=["stock"])
+
+        Product.objects.bulk_update(products, ["stock"])
 
     @staticmethod
     def create_order(user, items):
@@ -71,19 +74,24 @@ class OrderService:
                     raise OrderCreationError("Product is not active")
 
             order = Order.objects.create(user=user)
+            order_items = []
 
             for item in items:
-                current_product = products_by_id[item["product"]]
+                product = products_by_id[item["product"]]
+                quantity = item["quantity"]
 
-                OrderItem.objects.create(
-                    order=order,
-                    product=current_product,
-                    quantity=item["quantity"],
-                    unit_price=current_product.price,
+                order_items.append(
+                    OrderItem(
+                        order=order,
+                        product=product,
+                        quantity=quantity,
+                        unit_price=product.price,
+                    )
                 )
+                product.stock -= quantity
 
-                current_product.stock -= item["quantity"]
-                current_product.save(update_fields=["stock"])
+            OrderItem.objects.bulk_create(order_items)
+            Product.objects.bulk_update(products, ["stock"])
 
             return order
 
@@ -97,11 +105,13 @@ class OrderService:
 
             is_owner = order.user_id == user.id
 
-            is_admin = UserProfile.objects.filter(user=user, role=UserProfile.Role.ADMIN).exists()
+            is_owner = order.user_id == user.id
 
-            if not is_owner and not is_admin:
+            if not is_owner and not UserProfile.objects.filter(
+                    user=user,
+                    role=UserProfile.Role.ADMIN,
+            ).exists():
                 raise OrderNotFoundError("Order not found")
-
             if order.status != Order.Status.PENDING:
                 raise OrderCannotBeCancelledError("Only pending orders can be cancelled")
 
