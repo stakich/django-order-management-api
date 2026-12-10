@@ -2,8 +2,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.filters import OrderingFilter, SearchFilter
 
-from accounts.models import UserProfile
-from accounts.permissions import IsAdminOrReadOnly
+from accounts.permissions import IsAdminOrReadOnly, is_admin
 
 from .models import Category, Product
 from .pagination import CustomPagination
@@ -22,14 +21,8 @@ class ProductViewSet(viewsets.ModelViewSet):
     ordering_fields = ["price", "name", "created_at"]
 
     def get_queryset(self):
-        user = self.request.user
-        is_admin = False
-
-        if user.is_authenticated:
-            is_admin = UserProfile.objects.filter(user=user, role=UserProfile.Role.ADMIN).exists()
-
         queryset = Product.objects.select_related("category").order_by("id")
-        if is_admin:
+        if is_admin(self.request.user):
             return queryset
 
         return queryset.filter(is_active=True)
@@ -39,3 +32,10 @@ class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
     permission_classes = [IsAdminOrReadOnly]
+
+    def get_queryset(self):
+        queryset = Category.objects.all()
+        if is_admin(self.request.user):
+            return queryset
+
+        return queryset.filter(is_active=True)

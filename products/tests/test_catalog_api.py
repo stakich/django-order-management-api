@@ -73,3 +73,24 @@ class ProductAPITests(APITestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 Product.objects.filter(pk=self.visible.pk).update(stock=-1)
+
+
+class CategoryAPITests(APITestCase):
+    def setUp(self):
+        self.visible = Category.objects.create(name="Hardware", slug="hardware")
+        self.hidden = Category.objects.create(name="Winter", slug="winter", is_active=False)
+        self.admin = User.objects.create_user(username="adminuser", password="strong-pass123")
+        UserProfile.objects.create(user=self.admin, role=UserProfile.Role.ADMIN)
+
+    def test_anonymous_list_excludes_inactive_categories(self):
+        response = self.client.get("/api/v1/categories/")
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(self.visible.id, ids)
+        self.assertNotIn(self.hidden.id, ids)
+
+    def test_admin_lists_inactive_categories(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.get("/api/v1/categories/")
+        ids = {item["id"] for item in response.data}
+        self.assertTrue({self.visible.id, self.hidden.id} <= ids)

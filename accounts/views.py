@@ -9,8 +9,6 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .serializers import ChangePasswordSerializer, RegistrationSerializer, UserSerializer
 
-# Create your views here.
-
 
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegistrationSerializer
@@ -31,6 +29,7 @@ class LoginView(TokenObtainPairView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
+
 class ChangePasswordView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = ChangePasswordSerializer
@@ -39,9 +38,7 @@ class ChangePasswordView(generics.GenericAPIView):
     @transaction.atomic
     def post(self, request):
         user = request.user
-        user.refresh_from_db(
-            from_queryset=get_user_model().objects.select_for_update()
-        )
+        user.refresh_from_db(from_queryset=get_user_model().objects.select_for_update())
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
