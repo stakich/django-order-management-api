@@ -13,6 +13,8 @@ from products.models import Product
 class OrderService:
     @staticmethod
     def _restore_stock(order):
+        """Return reserved quantities to stock inside the caller's transaction."""
+        # Map each product ID to the total quantity reserved by this order.
         quantities = {}
         for product_id, quantity in order.items.values_list("product_id", "quantity"):
             quantities[product_id] = quantities.get(product_id, 0) + quantity
@@ -31,6 +33,14 @@ class OrderService:
 
     @staticmethod
     def create_order(user, items):
+        """Create a pending order and reserve stock in the same transaction.
+
+        ``items`` is a non-empty list of dictionaries, for example
+        ``[{"product": 7, "quantity": 2}, {"product": 9, "quantity": 1}]``.
+        Each ``item`` contains a positive integer product ID and quantity.
+        Each product may appear once. The service builds the Django
+        ``OrderItem`` instances after validating stock for every product.
+        """
         if not items:
             raise ValueError("Order must contain at least one item")
         products_ids = set()
@@ -50,6 +60,7 @@ class OrderService:
             products_ids.add(product_id)
 
         with transaction.atomic():
+            # Lock products in ID order so concurrent orders acquire locks consistently.
             products = (
                 Product.objects.select_for_update().filter(id__in=products_ids).order_by("id")
             )
@@ -71,6 +82,7 @@ class OrderService:
                     raise OrderCreationError("Product is not active")
 
             order = Order.objects.create(user=user)
+            # Collect unsaved OrderItem instances for the bulk insert.
             order_items = []
 
             for item in items:
@@ -82,6 +94,7 @@ class OrderService:
                         order=order,
                         product=product,
                         quantity=quantity,
+                        # Keep the price quoted when the order was created.
                         unit_price=product.price,
                     )
                 )
@@ -94,7 +107,9 @@ class OrderService:
 
     @staticmethod
     def cancel_order(user, order_id):
+        """Cancel a pending order for its owner or an admin and restore stock."""
         with transaction.atomic():
+            # Serialize cancellation with checkout operations on the same order.
             try:
                 order = Order.objects.select_for_update().get(pk=order_id)
             except Order.DoesNotExist as exc:
@@ -128,6 +143,10 @@ class OrderService:
 
     @staticmethod
     def expire_order(order_id):
+        """Cancel an expired reservation when its payment state allows it.
+
+        Return True if this call cancelled the order, or False if it skipped it.
+        """
         try:
             order = Order.objects.get(pk=order_id)
         except Order.DoesNotExist as exc:
@@ -139,7 +158,8 @@ class OrderService:
         if order.expires_at is None or order.expires_at > timezone.now():
             return False
 
-        # Phase 1: Verify payment attempts without holding DB locks.
+        # Phase 1: Check Stripe before acquiring the locks for cancellation.
+        # Keep the expected (payment status, checkout status) for each payment ID.
         verified_payments = {}
 
         for payment in Payment.objects.filter(order=order).order_by("id"):
@@ -169,6 +189,7 @@ class OrderService:
                 and payment.checkout_status == Payment.CheckoutStatus.CREATING
                 and not payment.stripe_session_id
             ):
+                # Stripe may have created a session before its ID was saved locally.
                 try:
                     PaymentService.recover_stuck_checkout(payment.id)
                 except (PaymentNotAllowedError, PaymentProviderError):
@@ -196,7 +217,8 @@ class OrderService:
                 Payment.CheckoutStatus.EXPIRED,
             )
 
-        # Phase 2: Recheck and update everything atomically.
+        # Phase 2: Lock and recheck in case a webhook or another request changed
+        # the order or its payments while the Stripe checks were running.
         with transaction.atomic():
             order = Order.objects.select_for_update().get(pk=order_id)
 
