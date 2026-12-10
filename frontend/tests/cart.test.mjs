@@ -66,3 +66,13 @@ test("restores valid stored items and skips corrupt or duplicate entries", (t) =
   globalThis.localStorage = { getItem: () => "{" };
   assert.deepEqual(readCart(), []);
 });
+
+test("loads a cart saved under the legacy storage key", (t) => {
+  const originalStorage = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = originalStorage; });
+  const items = cartReducer([], { type: "add", product });
+  globalThis.localStorage = {
+    getItem: (key) => (key === "maybell-cart-v1" ? JSON.stringify(items) : null),
+  };
+  assert.deepEqual(readCart(), items);
+});

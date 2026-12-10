@@ -1,6 +1,8 @@
 import { useState, type SubmitEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
+import { Footer } from "../components/Footer";
+import { Header } from "../components/Header";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -34,26 +36,28 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-neutral-100 px-4">
+    <div className="flex min-h-screen flex-col">
+      <Header />
+    <main className="flex flex-1 items-center justify-center px-4 py-16">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md space-y-5 bg-white p-8 shadow-sm"
+        className="w-full max-w-md space-y-5 rounded-lg border border-line bg-white p-8"
       >
-        <h1 className="text-2xl font-bold">Sign in</h1>
+        <h1 className="font-serif text-4xl">Sign in</h1>
 
         {error && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-red-700">
             {error}
           </p>
         )}
 
         <div>
-          <label htmlFor="username" className="block mb-2">
+          <label htmlFor="username" className="mb-2 block">
             Username
           </label>
           <input
             id="username"
-            className="w-full border p-3"
+            className="h-12 w-full rounded-md border-[1.5px] border-line bg-white px-3"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
             autoComplete="username"
@@ -62,13 +66,13 @@ export default function LoginPage() {
         </div>
 
         <div>
-          <label htmlFor="password" className="block mb-2">
+          <label htmlFor="password" className="mb-2 block">
             Password
           </label>
           <input
             id="password"
             type="password"
-            className="w-full border p-3"
+            className="h-12 w-full rounded-md border-[1.5px] border-line bg-white px-3"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             autoComplete="current-password"
@@ -79,18 +83,20 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-violet-900 p-3 font-medium text-white disabled:opacity-50"
+          className="w-full min-h-[46px] rounded-md bg-ink px-6 font-medium text-white disabled:opacity-55"
         >
           {loading ? "Signing in..." : "Sign in"}
         </button>
 
         <p className="text-center text-sm">
           No account?{" "}
-          <Link to="/register" className="text-violet-800">
+          <Link to="/register" className="text-ink">
             Register
           </Link>
         </p>
       </form>
     </main>
+      <Footer />
+    </div>
   );
 }

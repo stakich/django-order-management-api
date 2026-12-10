@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { cancelOrder, getOrder, parseOrderId, startCheckout, type Order } from "../api/orders";
 import { formatPrice, priceToCents } from "../cart/cart";
+import { Footer } from "../components/Footer";
 import { Header } from "../components/Header";
 
 function OrderDetails({ id }: { id: number }) {
@@ -91,22 +92,22 @@ function OrderDetails({ id }: { id: number }) {
 
   return (
     <div className="space-y-6">
-      <div className="border p-5">
+      <div className="rounded-lg border border-line p-5">
         <div className="flex flex-wrap justify-between gap-3">
           <p>Status: <strong>{order.status}</strong></p>
           <p>Total: <strong>{formatPrice(total)}</strong></p>
         </div>
         {order.status === "PENDING" && (
-          <p className="mt-3 text-sm text-neutral-600">
+          <p className="mt-3 text-sm text-muted">
             Reservation expires: {new Date(order.expires_at).toLocaleString()}
           </p>
         )}
       </div>
-      <section className="border p-5">
-        <h2 className="mb-3 text-lg font-semibold">Items</h2>
+      <section className="rounded-lg border border-line p-5">
+        <h2 className="mb-3 font-serif text-2xl">Items</h2>
         <ul>
           {order.items.map((item) => (
-            <li key={item.id} className="flex justify-between border-b py-3 text-sm">
+            <li key={item.id} className="flex justify-between border-b border-line py-3 text-sm">
               <span>Product #{item.product} × {item.quantity}</span>
               <span>{formatPrice(priceToCents(item.unit_price) * item.quantity)}</span>
             </li>
@@ -121,7 +122,7 @@ function OrderDetails({ id }: { id: number }) {
             type="button"
             disabled={working}
             onClick={pay}
-            className="bg-violet-900 px-5 py-3 font-semibold text-white disabled:opacity-50"
+            className="min-h-[46px] rounded-md bg-ink px-6 font-medium text-white disabled:opacity-55"
           >
             Pay with Stripe
           </button>
@@ -130,7 +131,7 @@ function OrderDetails({ id }: { id: number }) {
           type="button"
           disabled={working}
           onClick={() => updateOrder(getOrder)}
-          className="border px-5 py-3 disabled:opacity-50"
+          className="min-h-11 rounded-md border-[1.5px] border-ink px-5 font-medium disabled:opacity-50"
         >
           Refresh status
         </button>
@@ -139,7 +140,7 @@ function OrderDetails({ id }: { id: number }) {
             type="button"
             disabled={working}
             onClick={() => updateOrder(cancelOrder)}
-            className="border border-red-300 px-5 py-3 text-red-700 disabled:opacity-50"
+            className="min-h-11 rounded-md border-[1.5px] border-red-300 px-5 font-medium text-red-700 disabled:opacity-50"
           >
             Cancel order
           </button>
@@ -154,19 +155,20 @@ export default function OrderPage() {
   const id = parseOrderId(orderId);
 
   return (
-    <>
+    <div className="flex min-h-screen flex-col">
       <Header />
-      <main className="mx-auto max-w-[900px] px-5 py-12">
-        <Link to="/orders" className="text-sm text-violet-800 underline">My orders</Link>
+      <main className="mx-auto max-w-[900px] w-full flex-1 px-[max(4vw,16px)] py-12">
+        <Link to="/orders" className="text-sm text-ink underline">My orders</Link>
         {id !== null ? (
           <>
-            <h1 className="my-6 text-3xl font-bold">Order #{id}</h1>
+            <h1 className="my-6 font-serif text-[clamp(36px,5vw,56px)] leading-[1.05]">Order #{id}</h1>
             <OrderDetails key={id} id={id} />
           </>
         ) : (
-          <h1 className="my-6 text-3xl font-bold">Invalid order ID</h1>
+          <h1 className="my-6 font-serif text-[clamp(36px,5vw,56px)] leading-[1.05]">Invalid order ID</h1>
         )}
       </main>
-    </>
+      <Footer />
+    </div>
   );
 }

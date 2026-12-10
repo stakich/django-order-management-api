@@ -11,7 +11,7 @@
 
 **An e-commerce portfolio project with a Django REST API and a React + TypeScript storefront.**
 
-The backend focuses on concurrency-safe inventory, clear service boundaries, access control and recoverable Stripe Checkout workflows. The MayBell-inspired storefront includes a product catalog, JWT-based accounts, a persistent cart, order placement and history, and a redirect to hosted Stripe Checkout. The checkout integration is designed for **Stripe test mode**.
+The backend focuses on concurrency-safe inventory, clear service boundaries, access control and recoverable Stripe Checkout workflows. The storefront includes a product catalog, JWT-based accounts, a persistent cart, order placement and history, and a redirect to hosted Stripe Checkout. The checkout integration is designed for **Stripe test mode**.
 
 [Features](#features) · [High-level design](#high-level-api-design) · [Low-level design](#low-level-api-design) · [React storefront](#react-storefront) · [Quick start](#quick-start) · [EC2 deployment](#deploy-to-aws-ec2-stripe-sandbox) · [API](#api-documentation) · [Payments](#stripe-payments) · [Testing](#testing-and-ci) · [Limitations](#known-limitations)
 
@@ -21,7 +21,7 @@ The backend focuses on concurrency-safe inventory, clear service boundaries, acc
 | --- | --- |
 | **Accounts** | Registration, JWT access and refresh tokens, customer/admin roles, authenticated profile and password changes |
 | **Catalog** | Products, disk-backed product images and categories, filtering, search, sorting, pagination, admin-only writes |
-| **Storefront** | React 19 + TypeScript + Vite + Tailwind CSS, responsive MayBell-inspired catalog, product images, category filtering and search |
+| **Storefront** | React 19 + TypeScript + Vite + Tailwind CSS, responsive one-of-one clothing catalog, product images, category filtering and search |
 | **Frontend authentication** | Register, login, account page, protected routes, logout and JWT access-token refresh |
 | **Orders** | Multi-item orders, price snapshots, transactional stock reservation, cancellation and expiration |
 | **Concurrency** | PostgreSQL row-level locking, consistent lock ordering, serialization-failure retries, database constraints |
@@ -236,7 +236,7 @@ Backend: Python 3.14 · Django 6.1 · Django REST Framework · Simple JWT · Pos
 
 ## React storefront
 
-The frontend lives in `frontend/` and is built with React, TypeScript, Vite and Tailwind CSS. The responsive layout is based on the MayBell / Tailwind E-commerce design. It consumes the existing Django API, rather than rendering Django templates.
+The frontend lives in `frontend/` and is built with React, TypeScript, Vite and Tailwind CSS. It consumes the existing Django API, rather than rendering Django templates.
 
 Current frontend capabilities:
 
