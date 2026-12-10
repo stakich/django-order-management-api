@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import UserProfile
+from accounts.permissions import is_admin
 from orders.exceptions import OrderCannotBeCancelledError, OrderCreationError, OrderNotFoundError
 from orders.models import Order, OrderItem
 from payments.exceptions import PaymentNotAllowedError, PaymentProviderError
@@ -11,7 +11,6 @@ from products.models import Product
 
 
 class OrderService:
-
     @staticmethod
     def _restore_stock(order):
         quantities = {}
@@ -19,9 +18,7 @@ class OrderService:
             quantities[product_id] = quantities.get(product_id, 0) + quantity
 
         products = list(
-            Product.objects.select_for_update()
-            .filter(id__in=quantities)
-            .order_by("id")
+            Product.objects.select_for_update().filter(id__in=quantities).order_by("id")
         )
 
         if len(products) != len(quantities):
@@ -103,14 +100,7 @@ class OrderService:
             except Order.DoesNotExist as exc:
                 raise OrderNotFoundError("Order not found") from exc
 
-            is_owner = order.user_id == user.id
-
-            is_owner = order.user_id == user.id
-
-            if not is_owner and not UserProfile.objects.filter(
-                    user=user,
-                    role=UserProfile.Role.ADMIN,
-            ).exists():
+            if order.user_id != user.id and not is_admin(user):
                 raise OrderNotFoundError("Order not found")
             if order.status != Order.Status.PENDING:
                 raise OrderCannotBeCancelledError("Only pending orders can be cancelled")

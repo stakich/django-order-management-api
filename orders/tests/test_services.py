@@ -5,6 +5,7 @@ from django.db import DatabaseError, connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
+from orders.exceptions import OrderCreationError
 from orders.models import Order, OrderItem
 from orders.services import OrderService
 from products.models import Category, Product
@@ -27,6 +28,19 @@ class OrderServiceTests(TestCase):
             category=self.category,
             is_active=True,
         )
+
+    def test_create_order_rejects_inactive_product(self):
+        self.product.is_active = False
+        self.product.save(update_fields=["is_active"])
+
+        with self.assertRaisesMessage(OrderCreationError, "Product is not active"):
+            OrderService.create_order(
+                user=self.user, items=[{"product": self.product.id, "quantity": 1}]
+            )
+
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 10)
+        self.assertFalse(Order.objects.exists())
 
     def test_create_order_successfully(self):
         order = OrderService.create_order(
