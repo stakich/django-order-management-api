@@ -1,49 +1,58 @@
+import { garmentFor, isNewProduct } from "../catalog/catalog";
 import type { Product } from "../types/product";
+import { GarmentArt } from "./GarmentArt";
 
 type ProductCardProps = {
   product: Product;
   onAdd: () => void;
   addingDisabled: boolean;
+  inCart: boolean;
 };
 
-export function ProductCard({ product, onAdd, addingDisabled }: ProductCardProps) {
-  const hasImage = Boolean(product.image_url);
+export function ProductCard({ product, onAdd, addingDisabled, inCart }: ProductCardProps) {
+  const sold = product.stock === 0;
 
   return (
-    <article className="group overflow-hidden border border-neutral-100 bg-white">
-      <div className="relative flex aspect-square items-center justify-center bg-violet-50 p-5">
-        <img
-          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-          src={product.image_url ?? "/assets/images/product-chair.png"}
-          alt={hasImage ? product.name : "Generic furniture illustration"}
-          loading="lazy"
-        />
-        {!hasImage && (
-          <span className="absolute bottom-2 left-2 bg-white/90 px-2 py-1 text-xs text-neutral-600">
-            Demo image
-          </span>
+    <article className="group flex flex-col gap-1.5">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-lg bg-card">
+        {product.image_url ? (
+          <img
+            src={product.image_url}
+            alt={product.name}
+            loading="lazy"
+            className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${sold ? "opacity-50 grayscale" : ""}`}
+          />
+        ) : (
+          <GarmentArt
+            garment={garmentFor(product.category_name)}
+            className={`h-full w-full transition-transform duration-300 group-hover:-rotate-1 group-hover:scale-105 ${sold ? "opacity-45 grayscale" : ""}`}
+          />
+        )}
+        {sold ? (
+          <span className="absolute left-2.5 top-2.5 rounded bg-ink px-2.5 py-0.5 text-xs font-semibold text-white">Sold</span>
+        ) : (
+          isNewProduct(product.created_at) && (
+            <span className="absolute left-2.5 top-2.5 rounded bg-brown px-2.5 py-0.5 text-xs font-semibold text-onbrown">New</span>
+          )
         )}
       </div>
-      <div className="space-y-2 p-4">
-        <p className="text-xs uppercase tracking-wider text-neutral-500">
-          {product.category_name}
-        </p>
-        <h3 className="font-semibold uppercase tracking-wide">{product.name}</h3>
-        <p className="text-lg font-semibold">
-          {Number(product.price).toLocaleString("en-IE", {
-            style: "currency",
-            currency: "EUR",
-          })}
-        </p>
-        <button
-          type="button"
-          onClick={onAdd}
-          disabled={product.stock === 0 || addingDisabled}
-          className="w-full bg-amber-400 px-4 py-3 text-sm font-semibold text-neutral-900 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-neutral-200 disabled:text-neutral-500"
-        >
-          {product.stock === 0 ? "Out of stock" : "Add to cart"}
-        </button>
+      <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2.5">
+        <h3 className="font-medium">{product.name}</h3>
+        <span className="whitespace-nowrap font-semibold">
+          {Number(product.price).toLocaleString("en-IE", { style: "currency", currency: "EUR" })}
+        </span>
       </div>
+      <p className="text-[13px] text-muted">{product.category_name}</p>
+      <button
+        type="button"
+        onClick={onAdd}
+        disabled={sold || inCart || addingDisabled}
+        className={`mt-1.5 min-h-[46px] w-full rounded-md border-[1.5px] px-5 font-medium disabled:cursor-not-allowed ${
+          inCart ? "border-tan bg-tan" : "border-ink hover:bg-ink hover:text-white disabled:opacity-55 disabled:hover:bg-transparent disabled:hover:text-ink"
+        }`}
+      >
+        {sold ? "Sold out" : inCart ? "In your bag ✓" : "Add to bag"}
+      </button>
     </article>
   );
 }

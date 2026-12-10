@@ -1,123 +1,140 @@
-
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { useCart } from "../cart/useCart";
+import type { Category } from "../types/product";
+import { Ticker } from "./Ticker";
 
-type HeaderProps =
-  | { search: string; onSearchChange: (value: string) => void }
-  | { search?: never; onSearchChange?: never };
+type HeaderProps = {
+  search?: string;
+  onSearchChange?: (value: string) => void;
+  categories?: Category[];
+  categoryId?: number | null;
+  onCategoryChange?: (id: number | null) => void;
+};
 
-export function Header({ search, onSearchChange }: HeaderProps) {
+const navButton =
+  "min-h-11 border-b-2 px-0.5 text-[15px] hover:border-line";
+const accountLink = "hidden min-h-11 items-center px-1 text-sm hover:underline sm:inline-flex";
+
+export function Header({ search, onSearchChange, categories, categoryId = null, onCategoryChange }: HeaderProps) {
   const { user, isInitializing, signOut } = useAuth();
   const { count } = useCart();
+  const [searchOpen, setSearchOpen] = useState(Boolean(search));
 
   return (
     <>
-      <header className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-5 py-4">
-        <Link to="/" aria-label="MayBell home">
-          <img
-            className="h-9 w-auto max-w-32 object-contain"
-            src="/assets/images/company-logo.svg"
-            alt="MayBell"
-          />
-        </Link>
+      <Ticker />
+      <header className="sticky top-0 z-10 border-b border-line bg-white">
+        <div className="mx-auto max-w-[1240px] px-[max(4vw,16px)]">
+          <div className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-1">
+            <Link to="/" className="mr-auto font-serif text-[26px] no-underline sm:text-[30px]">
+              Store name
+            </Link>
 
-        {onSearchChange && (
-          <label className="order-3 flex w-full items-center border border-neutral-200 md:order-none md:max-w-lg md:flex-1">
-            <span className="sr-only">Search products</span>
-            <input
-              className="min-w-0 flex-1 px-4 py-2.5 outline-none"
-              type="search"
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Search products..."
-            />
-            <span className="bg-amber-400 px-5 py-2.5 font-medium">
-              Search
-            </span>
-          </label>
-        )}
-
-        <Link to="/cart" className="flex items-center gap-2 text-sm font-medium hover:text-violet-800">
-          <svg
-            aria-hidden="true"
-            className="h-6 w-6"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M3 3h2l2.2 10.5a2 2 0 0 0 2 1.5h9.4a2 2 0 0 0 2-1.6L22 7H6"
-            />
-            <circle cx="10" cy="20" r="1" fill="currentColor" stroke="none" />
-            <circle cx="19" cy="20" r="1" fill="currentColor" stroke="none" />
-          </svg>
-          <span>Cart ({count})</span>
-        </Link>
-      </header>
-
-      <nav className="bg-violet-900 text-white" aria-label="Main navigation">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-7 gap-y-3 px-5 py-3 text-sm">
-          <a
-            href="/#products"
-            className="bg-amber-400 px-4 py-2 font-medium text-neutral-900"
-          >
-            All categories
-          </a>
-
-          <Link to="/" className="hover:text-amber-300">
-            Home
-          </Link>
-
-          <a href="/#products" className="hover:text-amber-300">
-            Catalog
-          </a>
-
-          <div className="ml-auto flex items-center gap-5">
-            {!isInitializing &&
-              (user ? (
+            <nav aria-label="Categories" className="order-last flex w-full gap-x-[18px] overflow-x-auto [scrollbar-width:none] md:order-none md:w-auto md:flex-wrap">
+              {categories && onCategoryChange ? (
                 <>
-                  <Link to="/orders" className="hover:text-amber-300">
-                    My orders
-                  </Link>
-                  <Link
-                    to="/account"
-                    className="hover:text-amber-300"
-                  >
-                    {user.username}
-                  </Link>
-
                   <button
                     type="button"
-                    onClick={signOut}
-                    className="hover:text-amber-300"
+                    aria-pressed={categoryId === null}
+                    onClick={() => onCategoryChange(null)}
+                    className={`${navButton} shrink-0 ${categoryId === null ? "border-ink" : "border-transparent"}`}
                   >
-                    Logout
+                    Shop all
                   </button>
+                  {categories.map((category) => (
+                    <button
+                      key={category.id}
+                      type="button"
+                      aria-pressed={categoryId === category.id}
+                      onClick={() => onCategoryChange(category.id)}
+                      className={`${navButton} shrink-0 ${categoryId === category.id ? "border-ink" : "border-transparent"}`}
+                    >
+                      {category.name}
+                    </button>
+                  ))}
                 </>
               ) : (
-                <>
-                  <Link
-                    to="/login"
-                    className="hover:text-amber-300"
-                  >
-                    Login
-                  </Link>
+                <Link to="/" className={`${navButton} inline-flex items-center border-transparent`}>
+                  Shop all
+                </Link>
+              )}
+            </nav>
 
-                  <Link
-                    to="/register"
-                    className="hover:text-amber-300"
-                  >
-                    Register
-                  </Link>
-                </>
-              ))}
+            <div className="flex items-center gap-x-1 sm:gap-x-2">
+              {onSearchChange && (
+                <button
+                  type="button"
+                  aria-label="Search"
+                  aria-expanded={searchOpen}
+                  aria-controls="site-search"
+                  onClick={() => setSearchOpen((open) => !open)}
+                  className="grid h-11 w-11 place-items-center rounded-full hover:bg-tan"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                </button>
+              )}
+
+              {!isInitializing && (
+                <Link
+                  to={user ? "/account" : "/login"}
+                  aria-label={user ? `Account, ${user.username}` : "Sign in"}
+                  className="grid h-11 w-11 place-items-center rounded-full hover:bg-tan sm:hidden"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 21a8 8 0 0 1 16 0" />
+                  </svg>
+                </Link>
+              )}
+
+              {!isInitializing &&
+                (user ? (
+                  <>
+                    <Link to="/orders" className={accountLink}>My orders</Link>
+                    <Link to="/account" className={accountLink}>{user.username}</Link>
+                    <button type="button" onClick={signOut} className={accountLink}>Log out</button>
+                  </>
+                ) : (
+                  <>
+                    <Link to="/login" className={accountLink}>Sign in</Link>
+                    <Link to="/register" className={accountLink}>Register</Link>
+                  </>
+                ))}
+
+              <Link
+                to="/cart"
+                aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-tan px-3.5 font-medium no-underline"
+              >
+                Bag
+                <span className="inline-grid h-[22px] min-w-[22px] place-items-center rounded-full bg-accent px-1 text-xs text-white">
+                  {count}
+                </span>
+              </Link>
+            </div>
           </div>
+
+          {onSearchChange && searchOpen && (
+            <div id="site-search" role="search" className="pb-3">
+              <label htmlFor="site-search-input" className="sr-only">Search pieces</label>
+              <input
+                id="site-search-input"
+                type="search"
+                autoFocus
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Search hoodies, tees, jackets, pants"
+                className="h-12 w-full rounded-md border-[1.5px] border-line bg-card px-4 text-base"
+              />
+            </div>
+          )}
         </div>
-      </nav>
+      </header>
     </>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getOrders } from "../api/orders";
 import type { Order } from "../api/orders";
+import { Footer } from "../components/Footer";
 import { Header } from "../components/Header";
 
 export default function OrdersPage() {
@@ -27,10 +28,10 @@ export default function OrdersPage() {
   }, []);
 
   return (
-    <>
+    <div className="flex min-h-screen flex-col">
       <Header />
-      <main className="mx-auto max-w-[1000px] px-5 py-12">
-        <h1 className="mb-8 text-3xl font-bold">My orders</h1>
+      <main className="mx-auto max-w-[1000px] w-full flex-1 px-[max(4vw,16px)] py-12">
+        <h1 className="mb-8 font-serif text-[clamp(36px,5vw,56px)] leading-[1.05]">My orders</h1>
         {loading ? (
           <p role="status">Loading orders...</p>
         ) : error ? (
@@ -38,7 +39,7 @@ export default function OrdersPage() {
         ) : orders.length === 0 ? (
           <p>
             You have no orders yet.{" "}
-            <Link className="text-violet-800 underline" to="/">Browse products</Link>
+            <Link className="text-ink underline" to="/">Browse products</Link>
           </p>
         ) : (
           <div className="space-y-3">
@@ -46,21 +47,22 @@ export default function OrdersPage() {
               <Link
                 key={order.id}
                 to={`/orders/${order.id}`}
-                className="flex flex-wrap items-center justify-between gap-4 border p-5 hover:bg-neutral-50"
+                className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line p-5 no-underline hover:bg-card"
               >
                 <div>
                   <p className="font-semibold">Order #{order.id}</p>
-                  <p className="text-sm text-neutral-600">{new Date(order.created_at).toLocaleString()}</p>
+                  <p className="text-sm text-muted">{new Date(order.created_at).toLocaleString()}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-medium">{order.status}</p>
-                  <p className="text-xs text-neutral-600">{order.items.length} product lines</p>
+                  <p className="text-xs text-muted">{order.items.length} product lines</p>
                 </div>
               </Link>
             ))}
           </div>
         )}
       </main>
-    </>
+      <Footer />
+    </div>
   );
 }
