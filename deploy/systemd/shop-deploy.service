@@ -1,0 +1,10 @@
+[Unit]
+Description=Deploy the latest shop release
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+StateDirectory=shop-deploy
+ExecStart=/usr/bin/bash /home/ubuntu/django-order-management-api/deploy/auto-deploy.sh
+TimeoutStartSec=15min
