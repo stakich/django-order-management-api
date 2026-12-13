@@ -251,3 +251,23 @@ export function changePassword(data: {
     true,
   );
 }
+export function requestPasswordReset(email: string): Promise<void> {
+  return request<void>("/api/v1/auth/password-reset/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function confirmPasswordReset(data: {
+  uid: string;
+  token: string;
+  new_password: string;
+  new_password_confirm: string;
+}): Promise<void> {
+  return request<void>("/api/v1/auth/password-reset/confirm/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
