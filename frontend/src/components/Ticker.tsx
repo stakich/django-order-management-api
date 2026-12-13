@@ -1,6 +1,6 @@
 const NOTES = [
   "Every piece is one of one: once it is sold, it is gone",
-  "Secure checkout with Stripe",
+  "Pay by card, Apple Pay, Google Pay or PayPal",
   "Hoodies, tees, jackets and pants from every brand",
   "Placing an order reserves your pieces while you pay",
 ];

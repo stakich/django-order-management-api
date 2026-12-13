@@ -141,6 +141,14 @@ useEffect(() => {
               {!loading && !error && (
                 <p className="mt-2 text-sm text-muted">
                   {total} {total === 1 ? "piece" : "pieces"}
+                  {categoryId !== null && (
+                    <>
+                      {" · "}
+                      <button type="button" onClick={() => selectCategory(null)} className="underline">
+                        Show all categories
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
               {categoriesError && (
@@ -247,7 +255,7 @@ useEffect(() => {
 const STEPS = [
   ["Spot it", "Every listing is a single piece. What you see is exactly what arrives."],
   ["Bag it", "Adding to your bag and placing the order reserves the piece for you while you pay."],
-  ["Pay with Stripe", "Checkout runs on Stripe. If you leave without paying, the piece goes back on the rail."],
+  ["Pay by card or PayPal", "Checkout runs on Stripe: cards, Apple Pay, Google Pay and PayPal. If you leave without paying, the piece goes back on the rail."],
 ] as const;
 
 const RAIL: [Garment, string, number, number][] = [

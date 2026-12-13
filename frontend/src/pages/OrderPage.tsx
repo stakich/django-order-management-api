@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { cancelOrder, getOrder, parseOrderId, startCheckout, type Order } from "../api/orders";
 import { formatPrice, priceToCents } from "../cart/cart";
 import { Footer } from "../components/Footer";
@@ -9,7 +9,9 @@ function OrderDetails({ id }: { id: number }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState("");
+  const location = useLocation();
+  const checkoutError: unknown = location.state?.checkoutError;
+  const [error, setError] = useState(typeof checkoutError === "string" ? checkoutError : "");
   const [observedAt, setObservedAt] = useState(Date.now);
   const checkoutRequest = useRef<AbortController | null>(null);
   const expiresAt = order?.status === "PENDING" ? Date.parse(order.expires_at) : null;
@@ -124,7 +126,7 @@ function OrderDetails({ id }: { id: number }) {
             onClick={pay}
             className="min-h-[46px] rounded-md bg-ink px-6 font-medium text-white disabled:opacity-55"
           >
-            Pay with Stripe
+            Pay by card or PayPal
           </button>
         )}
         <button
