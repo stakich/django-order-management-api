@@ -11,24 +11,25 @@
 
 **An e-commerce portfolio project with a Django REST API and a React + TypeScript storefront.**
 
-The backend focuses on concurrency-safe inventory, clear service boundaries, access control and recoverable Stripe Checkout workflows. The storefront includes a product catalog, JWT-based accounts, a persistent cart, order placement and history, and a redirect to hosted Stripe Checkout. The checkout integration is designed for **Stripe test mode**.
+The backend focuses on concurrency-safe inventory, clear service boundaries, access control and recoverable Stripe Checkout workflows. The storefront includes a product catalog, JWT-based accounts with password reset by email, a persistent cart, order placement and history, and a redirect to hosted Stripe Checkout. A Celery worker with a Redis queue sends emails in the background. The checkout integration is designed for **Stripe test mode**.
 
-[Features](#features) · [High-level design](#high-level-api-design) · [Low-level design](#low-level-api-design) · [React storefront](#react-storefront) · [Quick start](#quick-start) · [EC2 deployment](#deploy-to-aws-ec2-stripe-sandbox) · [API](#api-documentation) · [Payments](#stripe-payments) · [Testing](#testing-and-ci) · [Limitations](#known-limitations)
+[Features](#features) · [High-level design](#high-level-api-design) · [Low-level design](#low-level-api-design) · [React storefront](#react-storefront) · [Quick start](#quick-start) · [EC2 deployment](#deploy-to-aws-ec2-stripe-sandbox) · [API](#api-documentation) · [Payments](#stripe-payments) · [Testing](#testing-and-ci) · [Limitations](#known-limitations) · [Architecture overview](docs/architecture.md) · [Design decisions](docs/decisions.md)
 
 ## Features
 
 | Area | Capabilities |
 | --- | --- |
-| **Accounts** | Registration, JWT access and refresh tokens, customer/admin roles, authenticated profile and password changes |
+| **Accounts** | Registration, JWT access and refresh tokens, customer/admin roles, authenticated profile and password changes, password reset by email |
 | **Catalog** | Products, disk-backed product images and categories, filtering, search, sorting, pagination, admin-only writes |
 | **Storefront** | React 19 + TypeScript + Vite + Tailwind CSS, responsive one-of-one clothing catalog, product images, category filtering and search |
 | **Frontend authentication** | Register, login, account page, protected routes, logout and JWT access-token refresh |
 | **Orders** | Multi-item orders, price snapshots, transactional stock reservation, cancellation and expiration |
 | **Concurrency** | PostgreSQL row-level locking, consistent lock ordering, serialization-failure retries, database constraints |
 | **Payments** | Stripe Checkout, signed webhooks, idempotent transitions, checkout recovery and reconciliation |
-| **Operations** | Docker Compose maintenance scheduler, management commands, read-only Payment Admin |
-| **Security** | Ownership checks, JWT authentication, scoped login/registration/checkout throttling |
-| **Developer experience** | OpenAPI/Swagger UI, Ruff, automated tests, coverage, GitHub Actions, Dependabot |
+| **Background jobs** | Celery worker with a Redis queue for order confirmation and password reset emails, sent after the database commit and retried with backoff |
+| **Operations** | Docker Compose maintenance scheduler, management commands, read-only Payment Admin, automatic deploys with health-checked rollback |
+| **Security** | Ownership checks, JWT authentication, scoped login/registration/checkout/password-reset throttling shared across workers through Redis |
+| **Developer experience** | OpenAPI/Swagger UI, Ruff, automated tests, coverage, Playwright end-to-end tests, GitHub Actions, Dependabot, [design decisions](docs/decisions.md) |
 
 ### Engineering highlights
 
@@ -43,7 +44,7 @@ The backend focuses on concurrency-safe inventory, clear service boundaries, acc
 
 ### High-Level API Design
 
-The backend is a **modular Django monolith**, not a collection of microservices. A separate React single-page application consumes JSON endpoints under `/api/v1/`; domain services enforce order and payment rules; PostgreSQL is the source of truth. Stripe is an external payment provider. A separate Docker Compose process runs recurring maintenance commands. The frontend is served by Vite during local development.
+The backend is a **modular Django monolith**, not a collection of microservices. A separate React single-page application consumes JSON endpoints under `/api/v1/`; domain services enforce order and payment rules; PostgreSQL is the source of truth. Stripe is an external payment provider. A separate Docker Compose process runs recurring maintenance commands. A Celery worker sends emails from a Redis queue, and Redis also holds the shared rate-limit counters. The frontend is served by Vite during local development.
 
 ```mermaid
 flowchart LR
@@ -62,6 +63,11 @@ flowchart LR
     Scheduler[Docker Compose scheduler] --> Commands[Management commands]
     Commands --> Orders
     Commands --> Payments
+    Security -->|rate-limit counters| Redis[(Redis)]
+    Payments -->|queue email after commit| Redis
+    Views -->|queue reset email| Redis
+    Redis --> Worker[Celery worker]
+    Worker -->|SMTP| Email[Email provider]
     Admin[Django Admin: read-only payments] --> DB
 ```
 
@@ -77,6 +83,8 @@ flowchart LR
 | PostgreSQL | Persistent state, row-level locks and database constraints |
 | Stripe | Hosted checkout and payment status events; the server never trusts the browser redirect as proof of payment |
 | `expire_orders`, `reconcile_payments` | Periodic maintenance, invoked by the Compose scheduler or manually |
+| Redis | Celery task queue (db 0) and Django cache for rate limits shared by all Gunicorn workers (db 1) |
+| Celery worker | Sends order confirmation and password reset emails, retrying network errors with backoff |
 
 ### Low-Level API Design
 
@@ -90,6 +98,8 @@ All application endpoints below use the `/api/v1/` prefix and JSON request/respo
 | Login | `POST auth/login/` | `username`, `password` | `200` access/refresh JWTs | Public; `5/min` throttle |
 | Refresh JWT | `POST auth/token/refresh/` | `refresh` | `200` new access JWT | Holder of valid refresh token |
 | Current account | `GET auth/me/` | Bearer access JWT | `200` `id`, `username`, `email` | Authenticated |
+| Request password reset | `POST auth/password-reset/` | `email` | `204` for every email, so accounts can't be discovered | Public; `5/hour` throttle |
+| Confirm password reset | `POST auth/password-reset/confirm/` | `uid`, `token`, `new_password`, `new_password_confirm` | `204`; the link stops working and existing JWTs are revoked | Holder of a valid reset link (1 hour) |
 | Browse categories | `GET categories/` | No body | `200` category list | Public |
 | Browse products | `GET products/` | Optional `search`, `category`, `is_active`, `ordering`, `page`, `page_size` | `200` paginated products | Public; only active products for non-admins |
 | Create order | `POST orders/` | `items: [{product, quantity}]` | `201` order with item snapshots | Authenticated |
@@ -216,11 +226,14 @@ accounts/             Registration, JWT, roles and permissions
 products/             Product and category APIs
 orders/               Order APIs, inventory service and expiration command
 payments/             Stripe Checkout, webhook handlers and reconciliation command
-config/               Django settings, routing and OpenAPI configuration
+config/               Django settings, routing, Celery app and OpenAPI configuration
+docs/                 Architecture overview, design decisions and guides
+frontend/e2e/         Playwright end-to-end tests
+deploy/               Nginx configs, deploy/rollback scripts, systemd timer, monitoring
 .github/workflows/    CI tests and Docker image publishing
 .github/dependabot.yml Dependency update configuration
 Dockerfile            Gunicorn application image (non-root)
-compose.yaml          PostgreSQL, web and scheduler services
+compose.yaml          PostgreSQL, Redis, web, Celery worker and scheduler services
 compose.deploy.yaml   EC2 deployment overlay with Nginx and persistent media
 compose.registry.yaml Release image selection from GHCR
 requirements*.txt     Runtime and development dependencies
@@ -230,9 +243,9 @@ pyproject.toml        Ruff and Coverage configuration
 
 ## Tech stack
 
-Frontend: React 19 · TypeScript · React Router · Vite · Tailwind CSS 3
+Frontend: React 19 · TypeScript · React Router · Vite · Tailwind CSS 3 · Playwright
 
-Backend: Python 3.14 · Django 6.1 · Django REST Framework · Simple JWT · PostgreSQL 17 · psycopg · Stripe Checkout · Gunicorn · WhiteNoise · Docker Compose · Ruff · Coverage · GitHub Actions · GHCR
+Backend: Python 3.14 · Django 6.1 · Django REST Framework · Simple JWT · PostgreSQL 17 · psycopg · Stripe Checkout · Celery · Redis · Gunicorn · WhiteNoise · Docker Compose · Ruff · Coverage · GitHub Actions · GHCR
 
 ## React storefront
 
@@ -241,7 +254,7 @@ The frontend lives in `frontend/` and is built with React, TypeScript, Vite and 
 Current frontend capabilities:
 
 - Product cards with media uploaded via Django Admin, category names, category filtering, search and pagination.
-- Registration, login, account profile, password changes, protected routes and logout.
+- Registration, login, account profile, password changes, password reset by email, protected routes and logout.
 - JWT access-token refresh and a single retry within the same session after an expired access token.
 - A browser-local cart with quantity controls and an estimated total. Django confirms current stock and saves the final unit prices when it creates the order.
 - Order history, details and cancellation. The cart clears after Django creates the order successfully.
@@ -254,6 +267,8 @@ Current frontend capabilities:
 | `/` | Product catalog / home |
 | `/register` | Customer registration |
 | `/login` | Login |
+| `/forgot-password` | Request a password reset email |
+| `/reset-password` | Set a new password from the emailed link (`?uid=...&token=...`) |
 | `/account` | Authenticated profile |
 | `/cart` | Cart, quantity changes and authenticated order placement |
 | `/orders` | Authenticated order history |
@@ -280,17 +295,18 @@ Set your own PostgreSQL password, Django secret and **Stripe test-mode** credent
 python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
 ```
 
-Start PostgreSQL, the web API and the maintenance scheduler:
+Start PostgreSQL, Redis, the web API, the Celery worker and the maintenance scheduler:
 
 ```bash
 docker compose up -d --build
 docker compose ps
 ```
 
-The API is available at `http://localhost:8000`. The `web` service applies migrations before starting Gunicorn; the `scheduler` service executes periodic maintenance commands. **This Compose setup runs the backend only; start `frontend/` separately with Vite.** Inspect logs with:
+The API is available at `http://localhost:8000`. The `web` service applies migrations before starting Gunicorn; the `worker` service sends emails from the Redis queue; the `scheduler` service executes periodic maintenance commands. Without `DJANGO_SMTP_HOST`, emails are printed to the worker log instead of sent. **This Compose setup runs the backend only; start `frontend/` separately with Vite.** Inspect logs with:
 
 ```bash
 docker compose logs -f web
+docker compose logs -f worker
 docker compose logs -f scheduler
 ```
 
@@ -317,7 +333,7 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-When running Django outside Compose, maintenance commands must be invoked manually or scheduled separately.
+When running Django outside Compose, maintenance commands must be invoked manually or scheduled separately. Without `REDIS_URL`, Celery tasks run inline in the web process, so emails still go out (to the console) without Redis or a worker.
 
 ### Local React development
 
@@ -344,6 +360,10 @@ Open the frontend at `http://localhost:5173` and Django API at `http://127.0.0.1
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret |
 | `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL` | Frontend Checkout return URLs with an `{ORDER_ID}` placeholder |
 | `STRIPE_CHECKOUT_KEY_PREFIX` | Prefix for payment-specific Stripe idempotency keys. Defaults to `checkout-payment`. |
+| `REDIS_URL` | Redis server, for example `redis://redis:6379`. Set by Compose. Unset: tasks run inline and the cache is per process. |
+| `FRONTEND_URL` | Public storefront origin used in email links. Defaults to `http://localhost:5173`. |
+| `DJANGO_DEFAULT_FROM_EMAIL` | Sender address for emails |
+| `DJANGO_SMTP_HOST`, `DJANGO_SMTP_PORT`, `DJANGO_SMTP_USERNAME`, `DJANGO_SMTP_PASSWORD` | SMTP server for real emails. Unset: emails are printed to the logs. |
 
 The return URLs in `.env.example` point to the React development server. Use the public HTTPS origin in the EC2 environment. Keep `.env` and real credentials out of Git.
 
@@ -364,6 +384,7 @@ DJANGO_TRUST_HTTPS_PROXY=True
 STRIPE_SUCCESS_URL=https://YOUR_PUBLIC_HOST/checkout/success?order_id={ORDER_ID}
 STRIPE_CANCEL_URL=https://YOUR_PUBLIC_HOST/checkout/cancel?order_id={ORDER_ID}
 STRIPE_CHECKOUT_KEY_PREFIX=shop-ec2-checkout-payment
+FRONTEND_URL=https://YOUR_PUBLIC_HOST
 ```
 
 Use the same public HTTPS origin for the storefront and both Checkout return URLs. Django substitutes the order ID when it creates a session. Set `STRIPE_SECRET_KEY` to your Stripe Sandbox API key (`sk_test_...`) and `STRIPE_WEBHOOK_SECRET` to the signing secret (`whsec_...`) of the public webhook destination in that Sandbox.
@@ -405,7 +426,7 @@ sudo docker compose -p shop-deploy -f compose.yaml -f compose.deploy.yaml \
 
 ### Deploy a release from GHCR
 
-On pushes to `main`, GitHub Actions publishes a Django image and a storefront image under the same full commit SHA after the backend and frontend checks pass. The Django image runs both `web` and `scheduler` with their existing service commands. The storefront image runs `nginx`. The `compose.registry.yaml` overlay removes the local build configuration and selects the tagged images.
+On pushes to `main`, GitHub Actions publishes a Django image and a storefront image under the same full commit SHA after the backend and frontend checks pass. The Django image runs `web`, `scheduler` and `worker` with their existing service commands. The storefront image runs `nginx`. The `compose.registry.yaml` overlay removes the local build configuration and selects the tagged images.
 
 On EC2, run the commands from the repository root after bringing the Compose files and the mounted Nginx configuration up to date. Use the full SHA from a successful **Docker Build & Publish** job on `main`. Before switching releases, record the SHA currently running so it is available for rollback.
 
@@ -422,12 +443,12 @@ shop_release() {
 }
 
 shop_release config --images &&
-shop_release pull web scheduler nginx &&
+shop_release pull &&
 shop_release up -d --no-build --pull never &&
 shop_release ps
 ```
 
-The project name `shop-deploy` selects the existing database and media volumes. `config --images` prints the references selected by Compose, `pull` downloads the release, and `up` starts it from the downloaded images. In `ps`, check that `web`, `scheduler` and `nginx` all use the selected SHA.
+The project name `shop-deploy` selects the existing database and media volumes. `config --images` prints the references selected by Compose, `pull` downloads the release, and `up` starts it from the downloaded images. In `ps`, check that `web`, `scheduler`, `worker` and `nginx` all use the selected SHA, and that `redis` is running.
 
 ```bash
 curl -fsS -w '\nHTTP %{http_code}\n' \
@@ -449,7 +470,7 @@ Create a **Webhook endpoint** with the **Snapshot** payload style in the same St
 After changing `.env` on a GHCR deployment, use the `shop_release` function with the currently deployed SHA to recreate the Django services and refresh the Nginx upstream:
 
 ```bash
-shop_release up -d --no-build --pull never --force-recreate web scheduler &&
+shop_release up -d --no-build --pull never --force-recreate web scheduler worker &&
 shop_release restart nginx
 ```
 
@@ -538,6 +559,8 @@ These paths are relative to `/api/v1/`.
 | `POST` | `auth/token/refresh/` | Refresh token |
 | `GET` | `auth/me/` | Authenticated |
 | `POST` | `auth/change-password/` | Authenticated |
+| `POST` | `auth/password-reset/` | Public, throttled |
+| `POST` | `auth/password-reset/confirm/` | Valid reset link |
 | `GET` | `products/`, `products/{id}/` | Public |
 | `POST`, `PUT`, `PATCH`, `DELETE` | `products/...` | Admin |
 | `GET` | `categories/`, `categories/{id}/` | Public |
@@ -620,7 +643,7 @@ coverage run manage.py test -v 2
 coverage report
 ```
 
-The backend test suite covers authentication, authorization, inventory and order workflows, concurrency, Checkout and Stripe webhook handling, reconciliation, administrative access and scoped throttling.
+The backend test suite covers authentication, password reset, background email tasks, authorization, inventory and order workflows, concurrency, Checkout and Stripe webhook handling, reconciliation, administrative access and scoped throttling.
 
 For frontend checks, run:
 
@@ -631,6 +654,8 @@ npm run lint
 npm run build
 npm test
 ```
+
+End-to-end browser tests (Playwright) run against the local stack: start Django with Docker Compose, then run `npm run test:e2e` in `frontend/`. They are not part of CI yet.
 
 The frontend CI job runs the same commands on Node.js 24. The unit tests cover cart persistence and totals, the order payload, session-bound retries and checkout URL validation. Stripe test-mode payment verification requires a Stripe test account and signed webhook delivery.
 
@@ -648,11 +673,11 @@ Use the same commit SHA for both images when [deploying the public demo](#deploy
 
 - JWT and object-level ownership checks guard protected endpoints.
 - The browser prototype currently uses `sessionStorage` for JWTs. Use a reviewed production authentication design (for example secure HttpOnly cookies with appropriate CSRF defenses) before shipping a public storefront.
-- Scoped DRF throttling is configured for login (**5/min**), registration (**3/hour**) and checkout (**10/min**).
-- DRF's default local-memory cache is per worker/process; these are **best-effort** application limits, not globally enforced limits across multiple Gunicorn workers. Use a shared cache and edge-level controls in production.
+- Scoped DRF throttling is configured for login (**5/min**), registration (**3/hour**), checkout (**10/min**) and password reset (**5/hour**). Counters live in Redis, so the limits hold across all Gunicorn workers.
 - Stripe webhook signatures are verified before event processing.
 - Keep `DJANGO_DEBUG=False`, configure HTTPS, appropriate secure-cookie/HSTS settings and strong secrets, and run `python manage.py check --deploy` before production use.
-- Use monitored maintenance scheduling and a production mail backend if deploying beyond a local demo.
+- Password reset links are signed, expire after 1 hour, work once, and the request endpoint gives the same answer for every email.
+- Use monitored maintenance scheduling and configure SMTP if deploying beyond a local demo.
 
 ## Known limitations
 
@@ -660,14 +685,13 @@ This project demonstrates backend engineering patterns using **Stripe test mode*
 
 - **No refunds or disputes:** Refunds, chargebacks and dispute-management workflows are not implemented.
 - **No durable incident records:** Payment conflicts and webhook validation failures can be logged, but there is no dedicated incident/audit table or investigation dashboard. Operators must inspect logs and Stripe Dashboard.
-- **Synchronous webhook processing:** Supported Stripe events are handled during the HTTP request. There is no durable event inbox, background queue or event-delivery audit trail.
+- **Synchronous webhook processing:** Supported Stripe events are handled during the HTTP request. Only the follow-up email is queued. There is no durable event inbox or event-delivery audit trail.
 - **Limited automated recovery:** The reconciliation command processes pending payments only when a Checkout Session ID is already stored. Stuck checkout attempts without a known ID or outside the conservative retry window may need manual investigation.
 - **Single-instance maintenance scheduler:** Docker Compose runs a simple sequential loop without distributed coordination, persisted job history, health-based failure alerts or a managed scheduling service.
-- **Process-local throttling:** Without a shared cache, rate limits are not globally consistent across multiple web workers.
 - **Browser-local shopping cart:** Cart contents are shared by users of the same browser profile and persist in local storage. They do not synchronize across devices.
 - **Hosted Checkout:** The frontend accepts Checkout URLs under `https://checkout.stripe.com`. It uses the order status from Django to show payment confirmation.
 - **Prototype JWT storage:** Access/refresh JWTs are held in browser `sessionStorage` and logout does not revoke tokens server-side.
-- **No transactional emails:** The configured email backend is for local development.
+- **Emails need SMTP settings:** Order confirmation and password reset emails are sent by the Celery worker, but without `DJANGO_SMTP_*` they only appear in the worker log. A worker crash mid-send can send an email twice.
 
 These are explicit scope boundaries, not guarantees of safe operation with live payments. Before any production use, add durable payment-incident tracking, monitoring and alerting, production-grade scheduling, appropriate infrastructure controls, and end-to-end payment verification.
 
@@ -690,13 +714,20 @@ These are explicit scope boundaries, not guarantees of safe operation with live 
 - [x] Public AWS EC2 demo deployment with HTTPS
 - [x] End-to-end Checkout and signed webhook verification in Stripe Sandbox
 - [x] Manual EC2 deployment from matching Django and storefront images in GHCR
-- [ ] Automated deployment, rollback drill and external monitoring of the public demo
-- [ ] Shared rate-limit cache for production use
+- [x] Automated deployment from `main` with health-checked rollback
+- [x] Shared rate-limit cache in Redis
+- [x] Background emails with Celery and Redis (order confirmation, password reset)
+- [x] Password reset by email
+- [x] Playwright end-to-end tests
+- [x] Architecture overview and design decision records
+- [ ] Rollback drill and external monitoring of the public demo
+- [ ] Playwright tests in CI
+- [ ] Periodic maintenance with Celery beat instead of the shell loop
 - [ ] Refunds, persistent incident records and asynchronous webhook processing
 
 ## Project status
 
-**Portfolio MVP running on AWS EC2.** The React storefront and Django API are served over HTTPS. Stripe Sandbox Checkout and signed webhook delivery were verified on the public demo. Automated deployment, rollback and monitoring of the public demo remain open.
+**Portfolio MVP running on AWS EC2.** The React storefront and Django API are served over HTTPS. Stripe Sandbox Checkout and signed webhook delivery were verified on the public demo. Releases from `main` deploy automatically with a health-checked rollback. A rollback drill and monitoring of the public demo remain open.
 
 ---
 
