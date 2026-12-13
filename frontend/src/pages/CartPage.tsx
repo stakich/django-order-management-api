@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { startCheckout } from "../api/orders";
 import { useAuth } from "../auth/useAuth";
 import { formatPrice, priceToCents } from "../cart/cart";
 import { useCart } from "../cart/useCart";
@@ -10,24 +11,35 @@ import { Header } from "../components/Header";
 
 export default function CartPage() {
   const { user, isInitializing } = useAuth();
-  const { items, totalCents, remove, placeOrder, isPlacingOrder } = useCart();
+  const { items, totalCents, remove, setQuantity, placeOrder, isPlacingOrder } = useCart();
   const [error, setError] = useState("");
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const busy = isPlacingOrder || isCheckingOut;
   const navigate = useNavigate();
 
-  async function handleCreateOrder() {
+  async function handleCheckout() {
     if (!user) {
       navigate("/login", { state: { from: "/cart" } });
       return;
     }
+    if (isCheckingOut) return;
 
     setError("");
+    setIsCheckingOut(true);
+    let orderId: number | null = null;
     try {
       const order = await placeOrder();
-      if (order && /^\/cart\/?$/i.test(window.location.pathname)) {
-        navigate(`/orders/${order.id}`);
-      }
+      if (!order) return;
+      orderId = order.id;
+      const url = await startCheckout(order.id);
+      if (/^\/cart\/?$/i.test(window.location.pathname)) window.location.assign(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create order");
+      const message = err instanceof Error ? err.message : "Could not start checkout";
+      // The order exists and holds the pieces even if Stripe failed: send the user there to retry.
+      if (orderId !== null) navigate(`/orders/${orderId}`, { state: { checkoutError: message } });
+      else setError(message);
+    } finally {
+      setIsCheckingOut(false);
     }
   }
 
@@ -57,11 +69,36 @@ export default function CartPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-medium">{item.name}</h2>
-                    {item.quantity > 1 && <p className="text-sm text-muted">Quantity {item.quantity}</p>}
+                    <div className="mt-2 flex items-center gap-4">
+                      <div className="inline-flex items-center rounded-md border-[1.5px] border-line">
+                        <button
+                          type="button"
+                          aria-label={`Decrease quantity of ${item.name}`}
+                          className="h-10 w-10 text-lg disabled:opacity-40"
+                          disabled={busy || item.quantity <= 1}
+                          onClick={() => setQuantity(item.id, item.quantity - 1)}
+                        >
+                          −
+                        </button>
+                        <span aria-live="polite" className="w-8 text-center font-medium">{item.quantity}</span>
+                        <button
+                          type="button"
+                          aria-label={`Increase quantity of ${item.name}`}
+                          className="h-10 w-10 text-lg disabled:opacity-40"
+                          disabled={busy || item.quantity >= item.stock}
+                          onClick={() => setQuantity(item.id, item.quantity + 1)}
+                        >
+                          +
+                        </button>
+                      </div>
+                      {item.quantity >= item.stock && (
+                        <span className="text-xs text-muted">{item.stock === 1 ? "Only one available" : `Max ${item.stock}`}</span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       className="-ml-1 mt-1 min-h-11 px-1 text-sm underline disabled:opacity-50"
-                      disabled={isPlacingOrder}
+                      disabled={busy}
                       onClick={() => remove(item.id)}
                     >
                       Remove
@@ -82,13 +119,13 @@ export default function CartPage() {
               {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
               <button
                 type="button"
-                disabled={isPlacingOrder || isInitializing}
-                onClick={handleCreateOrder}
+                disabled={busy || isInitializing}
+                onClick={handleCheckout}
                 className="min-h-[46px] w-full rounded-md bg-ink px-5 font-medium text-white disabled:opacity-55"
               >
-                {isPlacingOrder ? "Creating order..." : user ? "Place order" : "Sign in to order"}
+                {busy ? "Redirecting to checkout..." : user ? "Checkout" : "Sign in to checkout"}
               </button>
-              <p className="mt-3 text-[13px] text-muted">Each piece is reserved for you once you place the order.</p>
+              <p className="mt-3 text-[13px] text-muted">Pay by card, Apple Pay, Google Pay or PayPal. Your pieces are reserved while you pay.</p>
             </aside>
           </div>
         )}
