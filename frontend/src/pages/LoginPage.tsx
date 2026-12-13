@@ -78,6 +78,9 @@ export default function LoginPage() {
             autoComplete="current-password"
             required
           />
+          <Link to="/forgot-password" className="mt-2 inline-block text-sm underline">
+            Forgot password?
+          </Link>
         </div>
 
         <button
