@@ -6,6 +6,9 @@ services:
   scheduler:
     image: ghcr.io/stakich/django-order-management-api:${RELEASE_SHA:?Set RELEASE_SHA}
 
+  worker:
+    image: ghcr.io/stakich/django-order-management-api:${RELEASE_SHA:?Set RELEASE_SHA}
+
   nginx:
     build: !reset null
     image: ghcr.io/stakich/django-order-management-api-storefront:${RELEASE_SHA:?Set RELEASE_SHA}
