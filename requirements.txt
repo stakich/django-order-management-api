@@ -29,7 +29,7 @@ click-plugins==1.1.1.2
 click-repl==0.4.1
 kombu==5.7.0
 prompt_toolkit==3.0.53
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
 six==1.17.0
 tzlocal==5.4.5
 vine==5.1.0
