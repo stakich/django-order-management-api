@@ -1,8 +1,11 @@
 services:
+  # unless-stopped: containers come back after a server reboot or a crash.
   postgres:
+    restart: unless-stopped
     ports: !reset []
 
   web:
+    restart: unless-stopped
     ports: !reset []
     environment:
       DJANGO_DEBUG: "False"
@@ -10,14 +13,17 @@ services:
       - product_media:/app/media
 
   scheduler:
+    restart: unless-stopped
     environment:
       DJANGO_DEBUG: "False"
 
   worker:
+    restart: unless-stopped
     environment:
       DJANGO_DEBUG: "False"
 
   nginx:
+    restart: unless-stopped
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -28,6 +34,9 @@ services:
       - product_media:/var/www/media:ro
     depends_on:
       - web
+
+  redis:
+    restart: unless-stopped
 
 volumes:
   product_media:

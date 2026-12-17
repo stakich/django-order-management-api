@@ -14,7 +14,8 @@ release() {
   local dc=(docker compose -p shop-deploy
     -f compose.yaml -f compose.deploy.yaml -f compose.registry.yaml)
   export RELEASE_SHA="$1"
-  "${dc[@]}" pull web scheduler nginx &&
+  # Pull every service: `up --pull never` below fails on any missing image (e.g. redis).
+  "${dc[@]}" pull &&
     "${dc[@]}" up -d --no-build --pull never
 }
 
