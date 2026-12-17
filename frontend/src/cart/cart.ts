@@ -15,7 +15,8 @@ export type CartAction =
   | { type: "remove"; id: number }
   | { type: "clear" };
 
-export const CART_STORAGE_KEY = "maybell-cart-v1";
+export const CART_STORAGE_KEY = "store-cart-v1";
+const LEGACY_CART_STORAGE_KEY = "maybell-cart-v1";
 
 // Prices in the UI are decimal strings; use integer cents for arithmetic.
 export function priceToCents(value: string): number {
@@ -77,7 +78,9 @@ export function cartReducer(items: CartItem[], action: CartAction): CartItem[] {
 
 export function readCart(): CartItem[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? "[]");
+    const value: unknown = JSON.parse(
+      localStorage.getItem(CART_STORAGE_KEY) ?? localStorage.getItem(LEGACY_CART_STORAGE_KEY) ?? "[]",
+    );
     if (!Array.isArray(value)) return [];
 
     const seen = new Set<number>();

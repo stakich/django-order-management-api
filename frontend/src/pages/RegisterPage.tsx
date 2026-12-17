@@ -1,6 +1,8 @@
 import { useState, type SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { register } from "../api/auth";
+import { Footer } from "../components/Footer";
+import { Header } from "../components/Header";
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -39,15 +41,17 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-neutral-100 px-4">
+    <div className="flex min-h-screen flex-col">
+      <Header />
+    <main className="flex flex-1 items-center justify-center px-4 py-16">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md space-y-4 bg-white p-8 shadow-sm"
+        className="w-full max-w-md space-y-4 rounded-lg border border-line bg-white p-8"
       >
-        <h1 className="text-2xl font-bold">Create account</h1>
+        <h1 className="font-serif text-4xl">Create account</h1>
 
         {error && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-red-700">
             {error}
           </p>
         )}
@@ -67,7 +71,7 @@ export default function RegisterPage() {
                       ? "email"
                       : "text"
                 }
-                className="w-full border p-3"
+                className="h-12 w-full rounded-md border-[1.5px] border-line bg-white px-3"
                 value={form[field]}
                 onChange={(event) =>
                   setForm((previous) => ({
@@ -84,18 +88,20 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-violet-900 p-3 font-medium text-white disabled:opacity-50"
+          className="w-full min-h-[46px] rounded-md bg-ink px-6 font-medium text-white disabled:opacity-55"
         >
           {loading ? "Creating account..." : "Register"}
         </button>
 
         <p className="text-center text-sm">
           Already registered?{" "}
-          <Link to="/login" className="text-violet-800">
+          <Link to="/login" className="text-ink">
             Sign in
           </Link>
         </p>
       </form>
     </main>
+      <Footer />
+    </div>
   );
 }

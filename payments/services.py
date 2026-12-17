@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from orders.models import Order
+from orders.tasks import send_order_confirmation_email
 from payments.exceptions import (
     PaymentNotAllowedError,
     PaymentOrderNotFoundError,
@@ -458,6 +459,12 @@ class PaymentService:
             )
 
             order.save(update_fields=["status", "updated_at"])
+
+            # Queue only after COMMIT: the worker must see the order as PAID.
+            # robust=True: a Redis outage is logged, not raised into a webhook that succeeded.
+            transaction.on_commit(
+                lambda: send_order_confirmation_email.delay(order.id), robust=True
+            )
 
             return payment
 
