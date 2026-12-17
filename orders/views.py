@@ -3,7 +3,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from accounts.models import UserProfile
+from accounts.permissions import is_admin
 from orders.exceptions import OrderCannotBeCancelledError, OrderCreationError, OrderNotFoundError
 from orders.models import Order
 from orders.serializers import OrderCreateSerializer, OrderSerializer
@@ -17,13 +17,9 @@ class OrderListView(generics.ListCreateAPIView):
     def get_queryset(self):
         current_user = self.request.user
 
-        queryset = (Order.objects.order_by("-created_at")).prefetch_related("items__product")
+        queryset = (Order.objects.order_by("-created_at")).prefetch_related("items")
 
-        is_admin = UserProfile.objects.filter(
-            user=current_user, role=UserProfile.Role.ADMIN
-        ).exists()
-
-        if is_admin:
+        if is_admin(current_user):
             return queryset
 
         return queryset.filter(user=current_user)
@@ -62,11 +58,7 @@ class OrderDetailView(generics.RetrieveAPIView):
 
         queryset = (Order.objects.order_by("-created_at")).prefetch_related("items")
 
-        is_admin = UserProfile.objects.filter(
-            user=current_user, role=UserProfile.Role.ADMIN
-        ).exists()
-
-        if is_admin:
+        if is_admin(current_user):
             return queryset
 
         return queryset.filter(user=current_user)

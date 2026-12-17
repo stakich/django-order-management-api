@@ -1,4 +1,5 @@
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -16,6 +17,11 @@ STRIPE_CANCEL_URL = os.environ["STRIPE_CANCEL_URL"]
 STRIPE_CHECKOUT_KEY_PREFIX = os.getenv("STRIPE_CHECKOUT_KEY_PREFIX", "checkout-payment")
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 ORDER_EXPIRATION_MINUTES = 30
+TESTING = sys.argv[1:2] == ["test"]
+
+# Where links in emails point, e.g. https://shop.example.com (no trailing slash).
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+PASSWORD_RESET_TIMEOUT = 60 * 60
 
 ALLOWED_HOSTS = [
     host.strip() for host in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if host.strip()
@@ -25,6 +31,7 @@ if os.getenv("DJANGO_TRUST_HTTPS_PROXY", "False").lower() == "true":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
 
 # Application definition
 
@@ -122,6 +129,7 @@ REST_FRAMEWORK = {
         "login": "5/min",
         "register": "3/hour",
         "checkout": "10/min",
+        "password_reset": "5/hour",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
@@ -181,3 +189,24 @@ else:
             "BACKEND": "django.core.mail.backends.console.EmailBackend",
         },
     }
+DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "webmaster@localhost")
+
+# Redis: database 0 is the Celery queue, database 1 is Django's cache.
+REDIS_URL = os.getenv("REDIS_URL", "")  # e.g. redis://redis:6379
+
+if REDIS_URL and not TESTING:
+    # Shared cache, so throttle counters are the same across all gunicorn workers.
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": f"{REDIS_URL}/1",
+        },
+    }
+
+CELERY_BROKER_URL = f"{REDIS_URL}/0" if REDIS_URL else "memory://"
+# Without Redis (tests, CI, quick local runs) tasks run inline instead of in a worker.
+CELERY_TASK_ALWAYS_EAGER = TESTING or not REDIS_URL
+CELERY_TASK_EAGER_PROPAGATES = True
+# Acknowledge a task only after it finishes, so a worker crash re-queues it instead of losing it.
+CELERY_TASK_ACKS_LATE = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1

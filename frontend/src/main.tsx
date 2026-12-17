@@ -14,11 +14,14 @@ import { CartProvider } from "./cart/CartProvider";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import AccountPage from "./pages/AccountPage";
 import CartPage from "./pages/CartPage";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
 import CheckoutResultPage from "./pages/CheckoutResultPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import LoginPage from "./pages/LoginPage";
 import OrderPage from "./pages/OrderPage";
 import OrdersPage from "./pages/OrdersPage";
 import RegisterPage from "./pages/RegisterPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import "./index.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -31,9 +34,12 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/cart" element={<CartPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
 
             <Route element={<ProtectedRoute />}>
               <Route path="/account" element={<AccountPage />} />
+              <Route path="/account/password" element={<ChangePasswordPage />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/orders/:orderId" element={<OrderPage />} />
               <Route path="/checkout/success" element={<CheckoutResultPage outcome="success" />} />

@@ -9,7 +9,21 @@ class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = "__all__"
+        fields = [
+            "id",
+            "category_name",
+            "image_url",
+            "name",
+            "description",
+            "price",
+            "stock",
+            "created_at",
+            "image",
+            "sku",
+            "is_active",
+            "updated_at",
+            "category",
+        ]
         read_only_fields = ["id", "created_at", "category_name", "image_url"]
 
     def get_image_url(self, obj: Product) -> str | None:
@@ -19,7 +33,7 @@ class ProductSerializer(serializers.ModelSerializer):
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = "__all__"
+        fields = ["id", "name", "slug", "description", "is_active", "created_at", "updated_at"]
         read_only_fields = ["id", "created_at", "updated_at"]
 
     def validate_name(self, value):
