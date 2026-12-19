@@ -260,6 +260,26 @@ Current frontend capabilities:
 - Order history, details and cancellation. The cart clears after Django creates the order successfully.
 - Hosted Stripe Checkout for pending, unexpired orders with a positive total. The return pages show the status from Django.
 
+### Screenshots
+
+| Catalog | Mobile |
+| --- | --- |
+| <img src="docs/screenshots/catalog.png" alt="Product catalog" width="520"> | <img src="docs/screenshots/catalog-mobile.png" alt="Catalog on a phone" width="260"> |
+
+| Cart | Login | Register |
+| --- | --- | --- |
+| ![Cart](docs/screenshots/cart.png) | ![Login](docs/screenshots/login.png) | ![Register](docs/screenshots/register.png) |
+
+| Account | Order history |
+| --- | --- |
+| ![Account](docs/screenshots/account.png) | ![Order history](docs/screenshots/orders.png) |
+
+| Order details | Payment status |
+| --- | --- |
+| ![Order details with Stripe Checkout](docs/screenshots/order.png) | ![Payment status after Checkout](docs/screenshots/checkout-success.png) |
+
+The screenshots are captured by Playwright (`frontend/e2e/screenshots.spec.ts`) with sample clothing data and a fake signed-in customer, so they need no real account or orders. To refresh them, start the stack and run `npm run screenshots` in `frontend/`.
+
 ### Frontend routes and authentication
 
 | Route | Purpose |
@@ -655,7 +675,7 @@ npm run build
 npm test
 ```
 
-End-to-end browser tests (Playwright) run against the local stack: start Django with Docker Compose, then run `npm run test:e2e` in `frontend/`. They are not part of CI yet.
+End-to-end browser tests (Playwright) run against the local stack: start Django with Docker Compose, then run `npm run test:e2e` in `frontend/`. This also runs the screenshot spec, which rewrites the README images in `docs/screenshots/`. They are not part of CI yet.
 
 The frontend CI job runs the same commands on Node.js 24. The unit tests cover cart persistence and totals, the order payload, session-bound retries and checkout URL validation. Stripe test-mode payment verification requires a Stripe test account and signed webhook delivery.
 
