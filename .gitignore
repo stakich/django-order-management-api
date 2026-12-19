@@ -18,3 +18,7 @@ media/
 staticfiles/
 htmlcov/
 logs/
+graphify-out/
+CLAUDE.md
+.claude/
+.playwright-mcp/
