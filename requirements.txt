@@ -20,7 +20,7 @@ whitenoise==6.12.0
 drf-spectacular==0.30.0
 pillow==13.0.0
 celery==5.7.0
-redis==8.2.0
+redis==8.2.1
 amqp==5.4.2
 billiard==4.3.2
 click==8.5.1
